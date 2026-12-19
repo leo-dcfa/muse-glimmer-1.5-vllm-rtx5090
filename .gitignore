@@ -1,0 +1,6 @@
+# This machine's own settings and secrets
+.env
+*.key
+
+# Python bytecode, if tools/check.py is ever imported or compiled
+__pycache__/
