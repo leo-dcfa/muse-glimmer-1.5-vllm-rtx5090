@@ -7,7 +7,7 @@ before use. The server runs as your user in a container with no capabilities, a 
 any network, and has a smoke test that fails when something is wrong.
 
 Measured on the 5090: 204 tok/s for one request, 476 tok/s across four, ~9,000 tok/s prefill, and room for about
-636,000 tokens of KV cache.
+686,000 tokens of KV cache: one request may use 524,288.
 
 ## What it runs
 
@@ -67,8 +67,8 @@ Every setting is in [`recipe.env`](recipe.env) with what it does. The ones you a
 
 | Setting | Default | |
 |---|---|---|
-| `CONTEXT` | `262144` | longest prompt + reply of one request. The model's own limit is 1,048,576 |
-| `MAX_SEQS` | `4` | requests decoded at once; they share the KV cache's ~636K tokens |
+| `CONTEXT` | `524288` | longest prompt + reply of one request. The model's own limit is 1,048,576; 1M does not fit on 32 GB |
+| `MAX_SEQS` | `4` | requests decoded at once; they share the KV cache's ~686K tokens |
 | `KV_DTYPE` | `auto` | bf16. `fp8` halves the cache. Meta trained the 13 full-context layers' cache in NVFP4; that is not tried here |
 | `DRAFT_K` | `15` | tokens the DFlash2 drafter proposes a step, as Meta's guide uses; `0` turns drafting off |
 | `VISION` | `on` | `off` serves text only and does not load the vision tower |
@@ -150,7 +150,7 @@ prompts, token counts from the server's usage stats.
 | Prefill | 9,360 tok/s at 2.9K tokens, 8,220 tok/s at 21.7K (second run, kernels compiled) |
 | Time to first token, short prompt | 42 ms |
 | Tokens a DFlash2 step | 3.2 (2.2 drafted tokens accepted on average, plus the model's own) |
-| KV cache | 635,978 tokens (10.1 GiB) |
+| KV cache | 685,516 tokens at `CONTEXT=524288` (635,978 at 262,144, the first measurement) |
 | Start | ~76 s with kernels cached |
 | GPU memory in use | 29.9 of 32 GB |
 
@@ -161,9 +161,10 @@ model with 3B active parameters (Qwen4-35B-A3B, MXFP4 experts, MTP drafting) mea
 
 ## Limits
 
-- No video. Turning it on needs a shorter context: about 175,000 tokens fit with `VIDEO=on`.
-- The KV cache holds ~636K tokens in all. One request may use 262,144; two that long fit together, three do not, and
-  vLLM then pauses one and recomputes it later.
+- No video. Turning it on needs a shorter context: about 175,000 tokens fit with `VIDEO=on` (set `CONTEXT=172032`).
+- The KV cache holds ~686K tokens in all. One request may use 524,288; a second that long does not fit beside it, and
+  vLLM then pauses one and recomputes it later. Long prompts are slow to read: a 333,482-token prompt took 110 s to
+  answer and a 489,545-token one 217 s (2026-12-21, one fact hidden at 37% of each; both answers right).
 - The engine is a nightly plus a draft pull request. Move the pin to a vLLM release when one includes the PR.
 - One model on the card: stop whatever else uses the GPU first.
 
